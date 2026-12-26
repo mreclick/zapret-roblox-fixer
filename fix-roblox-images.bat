@@ -5,11 +5,11 @@ cd /d "%~dp0"
 title Roblox Image Fix (zapret + DNS)
 
 rem ============================================================
-rem  Roblox Image Fix  (CMD window)
-rem  - Finds running zapret (winws/winws2) or zapret service
+rem  Roblox Image Fix  CMD window
+rem  - Finds running zapret winws/winws2 or zapret service
 rem  - Adds missing Roblox domains to zapret user list
 rem  - Restarts zapret service if domains were added
-rem  - Sets working DNS on active adapter (asks UAC when needed)
+rem  - Sets working DNS on active adapter - asks UAC when needed
 rem  - Checks access to Roblox CDN / thumbnails API
 rem  - Tries fallback DNS methods if needed
 rem ============================================================
@@ -36,7 +36,7 @@ if exist "%WORK%" rd /s /q "%WORK%" >nul 2>&1
 mkdir "%WORK%" >nul 2>&1
 
 > "%LOG%" echo ===============================================
->>"%LOG%" echo   Roblox Fix (zapret + DNS)  %DATE% %TIME%
+>>"%LOG%" echo   Roblox Fix zapret + DNS  %DATE% %TIME%
 >>"%LOG%" echo ===============================================
 
 echo.
@@ -45,7 +45,7 @@ echo   Roblox Image Fix - zapret + DNS
 echo ===============================================
 echo.
 echo This is a normal CMD window.
-echo Admin rights will be requested only when needed (UAC prompt).
+echo Admin rights will be requested only when needed - UAC prompt.
 echo.
 
 rem ---------- [1/6] Find zapret ----------
@@ -64,74 +64,89 @@ echo [1/6] Looking for running zapret...
 >>"%WORK%\find_zapret.ps1" echo if ($p) { [IO.File]::WriteAllText('%WORK%\zapret_exe.txt', $p) }
 
 powershell -NoProfile -ExecutionPolicy Bypass -File "%WORK%\find_zapret.ps1" >nul 2>&1
-if exist "%WORK%\zapret_exe.txt" set /p ZAPRET_EXE=<"%WORK%\zapret_exe.txt"
-
-if defined ZAPRET_EXE (
-    set "FOUND_ZAPRET=1"
-    echo    Found: !ZAPRET_EXE!
-    >>"%LOG%" echo zapret_exe=!ZAPRET_EXE!
-    for %%D in ("!ZAPRET_EXE!\..") do set "ZAPRET_BIN=%%~fD"
-    for %%D in ("!ZAPRET_BIN!\..") do set "ZAPRET_DIR=%%~fD"
-    echo    Zapret folder: !ZAPRET_DIR!
-    >>"%LOG%" echo zapret_dir=!ZAPRET_DIR!
-) else (
-    echo    [!] Zapret not found automatically. Will still fix DNS.
-    >>"%LOG%" echo zapret_not_found=1
+if exist "%WORK%\zapret_exe.txt" (
+    set /p ZAPRET_EXE=<"%WORK%\zapret_exe.txt"
+    set "ZAPRET_EXE=!ZAPRET_EXE:"=!"
 )
 
+if not defined ZAPRET_EXE goto :no_zapret
+
+set "FOUND_ZAPRET=1"
+echo    Found: !ZAPRET_EXE!
+>>"%LOG%" echo zapret_exe=!ZAPRET_EXE!
+for %%D in ("!ZAPRET_EXE!") do set "ZAPRET_BIN=%%~dpD"
+if "!ZAPRET_BIN:~-1!"=="\" set "ZAPRET_BIN=!ZAPRET_BIN:~0,-1!"
+for %%D in ("!ZAPRET_BIN!") do set "ZAPRET_DIR=%%~dpD"
+if "!ZAPRET_DIR:~-1!"=="\" set "ZAPRET_DIR=!ZAPRET_DIR:~0,-1!"
+echo    Zapret folder: !ZAPRET_DIR!
+>>"%LOG%" echo zapret_dir=!ZAPRET_DIR!
+goto :after_zapret
+
+:no_zapret
+echo    [!] Zapret not found automatically. Will still fix DNS.
+>>"%LOG%" echo zapret_not_found=1
+
+:after_zapret
 rem ---------- [2/6] Add domains ----------
 echo.
-if "%FOUND_ZAPRET%"=="1" (
-    echo [2/6] Checking Roblox domains in zapret lists...
-    set "LIST_USER=!ZAPRET_DIR!\lists\list-general-user.txt"
-    set "LIST_MAIN=!ZAPRET_DIR!\lists\list-general.txt"
-    if exist "!LIST_USER!" (
-        for %%D in (rbxcdn.com roblox.com roblox-api.arkoselabs.com) do (
-            set "FOUND_IN_USER=0"
-            set "FOUND_IN_MAIN=0"
-            findstr /I /C:"%%D" "!LIST_USER!" >nul 2>&1 && set "FOUND_IN_USER=1"
-            if exist "!LIST_MAIN!" findstr /I /C:"%%D" "!LIST_MAIN!" >nul 2>&1 && set "FOUND_IN_MAIN=1"
-            if "!FOUND_IN_USER!"=="0" if "!FOUND_IN_MAIN!"=="0" (
-                >>"!LIST_USER!" echo %%D
-                echo    + Added domain: %%D
-                >>"%LOG%" echo added_domain=%%D
-                set "DOMAINS_ADDED=1"
-            ) else (
-                if "!FOUND_IN_USER!"=="1" (
-                    echo    = Already in user list: %%D
-                ) else (
-                    echo    = Already in general list: %%D
-                )
-            )
-        )
-        if "!DOMAINS_ADDED!"=="1" (
-            echo    Domains added. Restarting zapret service if present...
-            sc query zapret >nul 2>&1
-            if not errorlevel 1 (
-                echo    Requesting admin to restart zapret service...
-                > "%WORK%\restart_zapret.ps1" echo $s = Get-Service -Name 'zapret' -ErrorAction SilentlyContinue
-                >>"%WORK%\restart_zapret.ps1" echo if ($s) {
-                >>"%WORK%\restart_zapret.ps1" echo   if ($s.Status -eq 'Running') { Restart-Service -Name 'zapret' -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2 }
-                >>"%WORK%\restart_zapret.ps1" echo   else { Start-Service -Name 'zapret' -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2 }
-                >>"%WORK%\restart_zapret.ps1" echo }
-                powershell -NoProfile -Command "Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"%WORK%\restart_zapret.ps1\"'" >nul 2>&1
-                echo    Zapret service restart attempted.
-                >>"%LOG%" echo zapret_service_restart_attempted=1
-            ) else (
-                echo    No zapret service found. If zapret runs from .bat, restart it manually.
-                >>"%LOG%" echo zapret_service_not_found=1
-            )
-        ) else (
-            echo    All needed domains already present.
-        )
-    ) else (
-        echo    [!] list-general-user.txt not found: !LIST_USER!
-        >>"%LOG%" echo list_user_not_found=1
-    )
-) else (
-    echo [2/6] Skipping domain check (zapret not found).
+if "%FOUND_ZAPRET%"=="0" (
+    echo [2/6] Skipping domain check (zapret not found^).
+    goto :after_domains
 )
 
+echo [2/6] Checking Roblox domains in zapret lists...
+set "LIST_USER=!ZAPRET_DIR!\lists\list-general-user.txt"
+set "LIST_MAIN=!ZAPRET_DIR!\lists\list-general.txt"
+if not exist "!LIST_USER!" (
+    echo    [!] list-general-user.txt not found: !LIST_USER!
+    >>"%LOG%" echo list_user_not_found=1
+    goto :after_domains
+)
+
+for %%D in (rbxcdn.com roblox.com roblox-api.arkoselabs.com) do (
+    set "FOUND_IN_USER=0"
+    set "FOUND_IN_MAIN=0"
+    findstr /I /C:"%%D" "!LIST_USER!" >nul 2>&1 && set "FOUND_IN_USER=1"
+    if exist "!LIST_MAIN!" findstr /I /C:"%%D" "!LIST_MAIN!" >nul 2>&1 && set "FOUND_IN_MAIN=1"
+    if "!FOUND_IN_USER!"=="0" if "!FOUND_IN_MAIN!"=="0" (
+        >>"!LIST_USER!" echo %%D
+        echo    + Added domain: %%D
+        >>"%LOG%" echo added_domain=%%D
+        set "DOMAINS_ADDED=1"
+    ) else (
+        if "!FOUND_IN_USER!"=="1" (
+            echo    = Already in user list: %%D
+        ) else (
+            echo    = Already in general list: %%D
+        )
+    )
+)
+
+if "%DOMAINS_ADDED%"=="0" (
+    echo    All needed domains already present.
+    goto :after_domains
+)
+
+echo    Domains added. Restarting zapret service if present...
+sc query zapret >nul 2>&1
+if errorlevel 1 goto :no_zapret_service
+
+echo    Requesting admin to restart zapret service...
+> "%WORK%\restart_zapret.ps1" echo $s = Get-Service -Name 'zapret' -ErrorAction SilentlyContinue
+>>"%WORK%\restart_zapret.ps1" echo if ($s^) {
+>>"%WORK%\restart_zapret.ps1" echo   if ($s.Status -eq 'Running'^) { Restart-Service -Name 'zapret' -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2 }
+>>"%WORK%\restart_zapret.ps1" echo   else { Start-Service -Name 'zapret' -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2 }
+>>"%WORK%\restart_zapret.ps1" echo }
+powershell -NoProfile -Command "Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"%WORK%\restart_zapret.ps1\"'" >nul 2>&1
+echo    Zapret service restart attempted.
+>>"%LOG%" echo zapret_service_restart_attempted=1
+goto :after_domains
+
+:no_zapret_service
+echo    No zapret service found. If zapret runs from .bat restart it manually.
+>>"%LOG%" echo zapret_service_not_found=1
+
+:after_domains
 rem ---------- [3/6] Detect active adapter ----------
 echo.
 echo [3/6] Detecting active network adapter...
@@ -147,7 +162,7 @@ if exist "%WORK%\ifidx.txt" set /p IF_INDEX=<"%WORK%\ifidx.txt"
 if exist "%WORK%\ifalias.txt" set /p IF_ALIAS=<"%WORK%\ifalias.txt"
 
 if defined IF_INDEX (
-    echo    Active adapter: !IF_ALIAS! (index=!IF_INDEX!)
+    echo    Active adapter: !IF_ALIAS! index=!IF_INDEX!
     >>"%LOG%" echo adapter=!IF_ALIAS! index=!IF_INDEX!
 ) else (
     echo    [!] Could not detect active adapter automatically.
@@ -157,16 +172,17 @@ if defined IF_INDEX (
 rem ---------- [4/6] Apply DNS ----------
 echo.
 echo [4/6] Applying DNS (Quad9) and flushing cache...
-if defined IF_INDEX (
-    call :set_dns "!IF_INDEX!" "9.9.9.9" "149.112.112.112"
-    if "!DNS_SET_OK!"=="1" (
-        echo    DNS set to Quad9: 9.9.9.9 / 149.112.112.112
-    ) else (
-        echo    [!] Failed to set DNS. A UAC prompt may have been denied.
-    )
-) else (
-    echo    Skipping DNS change (adapter not detected).
+if not defined IF_INDEX (
+    echo    Skipping DNS change - adapter not detected.
+    goto :after_dns
 )
+call :set_dns "!IF_INDEX!" "9.9.9.9" "149.112.112.112"
+if "!DNS_SET_OK!"=="1" (
+    echo    DNS set to Quad9: 9.9.9.9 / 149.112.112.112
+) else (
+    echo    [!] Failed to set DNS. A UAC prompt may have been denied.
+)
+:after_dns
 call :flush_dns
 echo    DNS cache flushed.
 >>"%LOG%" echo dns_applied=quad9
@@ -181,26 +197,27 @@ rem ---------- [6/6] Fallbacks ----------
 echo.
 echo [6/6] Not OK yet. Trying fallback methods...
 
-if defined IF_INDEX (
-    echo    -^> Method 2: Cloudflare DNS (1.1.1.1 / 1.0.0.1)
-    call :set_dns "!IF_INDEX!" "1.1.1.1" "1.0.0.1"
-    call :flush_dns
-    call :check_access
-    if "!ACCESS_OK!"=="1" goto :success
+if not defined IF_INDEX goto :method5
 
-    echo    -^> Method 3: Google DNS (8.8.8.8 / 8.8.4.4)
-    call :set_dns "!IF_INDEX!" "8.8.8.8" "8.8.4.4"
-    call :flush_dns
-    call :check_access
-    if "!ACCESS_OK!"=="1" goto :success
+echo    -^> Method 2: Cloudflare DNS (1.1.1.1 / 1.0.0.1)
+call :set_dns "!IF_INDEX!" "1.1.1.1" "1.0.0.1"
+call :flush_dns
+call :check_access
+if "!ACCESS_OK!"=="1" goto :success
 
-    echo    -^> Method 4: AdGuard DNS (94.140.14.14 / 94.140.15.15)
-    call :set_dns "!IF_INDEX!" "94.140.14.14" "94.140.15.15"
-    call :flush_dns
-    call :check_access
-    if "!ACCESS_OK!"=="1" goto :success
-)
+echo    -^> Method 3: Google DNS (8.8.8.8 / 8.8.4.4)
+call :set_dns "!IF_INDEX!" "8.8.8.8" "8.8.4.4"
+call :flush_dns
+call :check_access
+if "!ACCESS_OK!"=="1" goto :success
 
+echo    -^> Method 4: AdGuard DNS (94.140.14.14 / 94.140.15.15)
+call :set_dns "!IF_INDEX!" "94.140.14.14" "94.140.15.15"
+call :flush_dns
+call :check_access
+if "!ACCESS_OK!"=="1" goto :success
+
+:method5
 echo    -^> Method 5: Add broader Roblox domains and restart zapret...
 if defined ZAPRET_DIR (
     set "LIST_USER=!ZAPRET_DIR!\lists\list-general-user.txt"
@@ -233,7 +250,7 @@ echo ===============================================
 echo   [X] FAILED - could not confirm access automatically.
 echo   Manual tips:
 echo   - Restart router/PC
-echo   - Make sure zapret is running (try another ALT profile)
+echo   - Make sure zapret is running - try another ALT profile
 echo   - Disable VPN/proxy and retry
 echo   Log: %LOG%
 echo ===============================================
@@ -250,7 +267,7 @@ echo   Images should load.
 echo.
 echo   Done:
 echo   - Zapret found and checked
-echo   - Missing Roblox domains added (if needed)
+echo   - Missing Roblox domains added if needed
 echo   - Working DNS applied
 echo   - Roblox CDN access verified
 echo ===============================================
@@ -337,6 +354,9 @@ echo    HTTP thumbnails.roblox.com: !HTTP_CODE!
 
 if /I "!DNS_TR!"=="RESOLVED" set "DNS_TR_OK=1"
 if "!HTTP_CODE!"=="200" set "HTTP_OK=1"
+if "!HTTP_CODE!"=="400" set "HTTP_OK=1"
+if "!HTTP_CODE!"=="403" set "HTTP_OK=1"
+if "!HTTP_CODE!"=="404" set "HTTP_OK=1"
 if "!DNS_TR_OK!"=="1" if "!HTTP_OK!"=="1" set "ACCESS_OK=1"
 exit /b
 
