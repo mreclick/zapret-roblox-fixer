@@ -1,37 +1,64 @@
-﻿# Roblox Zapret Fix (Roblox Image Fixer)
+﻿# zapret-roblox-fixer
 
-Small Windows `.bat` script that auto-fixes common Roblox image loading issues when using **zapret**.
+Скрипт для Windows, который автоматически чинит загрузку картинок в Roblox при использовании zapret. Находит запущенный zapret, проверяет нужные домены, настраивает рабочий DNS и проверяет доступ к Roblox CDN.
 
-## What it does
+## Что делает
 
-- Finds a running `zapret` (`winws` / `winws2`) process or zapret service
-- Detects the zapret folder and checks `lists/list-general-user.txt`
-- Adds missing Roblox-related domains if needed (`rbxcdn.com`, `roblox.com`, `roblox-api.arkoselabs.com`)
-- Restarts the `zapret` service if domains were added
-- Detects the active network adapter
-- Sets a working DNS (Quad9 first), flushes DNS cache
-- Checks access to Roblox CDN/domains (`tr.rbxcdn.com`, `t0.rbxcdn.com`, `thumbnails.roblox.com`)
-- Tries fallback DNS providers automatically (Cloudflare, Google, AdGuard) if needed
-- Prints a clear success/fail result
+- **Находит zapret автоматически** — ищет запущенный `winws.exe` / `winws2.exe` или службу `zapret`
+- **Определяет папку zapret** и проверяет списки доменов
+- **Добавляет нужные домены Roblox** в `lists\list-general-user.txt` (если их нет): `rbxcdn.com`, `roblox.com`, `roblox-api.arkoselabs.com`
+- **Перезапускает службу zapret** автоматически, если домены были добавлены
+- **Определяет активный сетевой адаптер** (по маршруту по умолчанию)
+- **Ставит рабочий DNS** (сначала Quad9) и сбрасывает DNS-кэш
+- **Проверяет доступ** к доменам Roblox (`tr.rbxcdn.com`, `t0.rbxcdn.com`, `thumbnails.roblox.com`)
+- **Пробует запасные способы**, если первый не сработал (Cloudflare DNS, Google DNS, AdGuard DNS, расширение списка доменов, сброс DNS на авто)
+- **Пишет понятный результат в консоль**: успешно или что делать дальше
 
-## Usage
+## Требования
 
-1. Download/clone this repo
-2. Run **`Fix-Roblox-Images.bat`** as Administrator (it will ask for elevation automatically)
-3. Wait for the check
-4. If you see `SUCCESS - You can launch Roblox now`, launch Roblox
+- Windows 10 или 11
+- Права администратора (нужны для смены DNS и перезапуска службы zapret)
+- Установленный/распакованный zapret (например, сборка `zapret-discord-youtube`)
 
-## Files
+## Использование
 
-- `Fix-Roblox-Images.bat` - main script
-- `roblox-fix.log` - created after run (local log)
+**Двойной щелчок** по `Fix-Roblox-Images.bat` — скрипт сам запросит права администратора, найдёт zapret, настроит DNS, проверит доступ и покажет результат.
 
-## Notes
+Если всё прошло успешно, в консоли будет:
 
-- The script changes DNS on the currently active network adapter.
-- If needed, it can also add Roblox domains to your zapret user list and restart the zapret service.
-- Works best with zapret setups that use the standard `lists/` folder structure.
+```text
+[OK] SUCCESS - You can launch Roblox now.
+```
 
-## Disclaimer
+После этого можно запускать Roblox.
 
-Use at your own risk. Check your local laws and network policies before using DPI bypass tools.
+## Файлы
+
+| Файл | Назначение |
+|------|-----------|
+| `Fix-Roblox-Images.bat` | Основной скрипт авто-фикса |
+| `roblox-fix.log` | Локальный лог запуска (создаётся рядом со скриптом) |
+
+## Как это работает
+
+1. Ищет запущенный процесс zapret (`winws`/`winws2`) или службу `zapret`
+2. Находит папку zapret и проверяет `lists/list-general-user.txt`
+3. Добавляет Roblox-домены, если их не хватает
+4. Перезапускает службу `zapret` (если она используется)
+5. Определяет активный сетевой адаптер Windows
+6. Устанавливает DNS Quad9 (`9.9.9.9`, `149.112.112.112`) и выполняет `ipconfig /flushdns`
+7. Проверяет резолв DNS и HTTP-доступ к Roblox
+8. Если не помогло — пробует другие DNS и дополнительные fallback-шаги
+9. Выводит итог: можно запускать Roblox или нет
+
+## Важно
+
+- Скрипт **меняет DNS** на активном сетевом адаптере (это системная настройка).
+- Скрипт может **дописывать домены** в `list-general-user.txt` вашего zapret и **перезапускать службу zapret**.
+- Скрипт **не удаляет** ваши файлы zapret и не меняет стратегию обхода (ALT-профиль).
+- Если после фикса картинки всё равно не грузятся — попробуйте другой профиль zapret (`general (ALT).bat` / другой ALT), перезапустите ПК/роутер или отключите VPN/прокси.
+
+## Для какого случая
+
+Частый симптом: Roblox открывается, но картинки/превью/иконки не грузятся.  
+Одна из причин — DNS провайдера плохо резолвит домены Roblox CDN (например, `tr.rbxcdn.com`), при этом сам zapret может работать.
